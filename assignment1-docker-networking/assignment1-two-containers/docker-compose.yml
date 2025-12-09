@@ -1,0 +1,41 @@
+version: '3.8'
+
+# Docker Compose file for Assignment 1 - Two Container Application
+# This demonstrates Docker networking between two containers
+
+services:
+  # Container 1: Name Service
+  # This container provides a web interface for users to enter their name
+  name-service:
+    build:
+      context: ./name-service
+      dockerfile: Dockerfile
+    container_name: name-service
+    ports:
+      - "5000:5000"  # Expose port 5000 to host
+    networks:
+      - my-app-network  # Connect to custom network
+    environment:
+      - GREETING_SERVICE_URL=http://greeting-service:5001
+    depends_on:
+      - greeting-service  # Ensure greeting-service starts first
+    restart: unless-stopped
+
+  # Container 2: Greeting Service
+  # This container receives names and returns greetings
+  greeting-service:
+    build:
+      context: ./greeting-service
+      dockerfile: Dockerfile
+    container_name: greeting-service
+    ports:
+      - "5001:5001"  # Expose port 5001 to host (optional, for debugging)
+    networks:
+      - my-app-network  # Connect to same network as name-service
+    restart: unless-stopped
+
+# Define custom network
+networks:
+  my-app-network:
+    driver: bridge  # Use bridge driver for container-to-container communication
+    name: my-app-network

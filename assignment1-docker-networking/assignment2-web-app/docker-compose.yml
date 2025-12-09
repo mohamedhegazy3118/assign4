@@ -1,0 +1,89 @@
+version: '3.8'
+
+# Docker Compose file for Assignment 2 - Three Container Web Application
+# Frontend (Next.js + shadcn/ui) -> Backend (FastAPI) -> Database (PostgreSQL)
+
+services:
+  # ============================================
+  # DATABASE CONTAINER - PostgreSQL
+  # ============================================
+  database:
+    image: postgres:15-alpine
+    container_name: database
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: userdb
+    ports:
+      - "5432:5432"  # Expose for debugging (optional in production)
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d userdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ============================================
+  # BACKEND CONTAINER - FastAPI (Python)
+  # ============================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: backend
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@database:5432/userdb
+    ports:
+      - "8000:8000"
+    networks:
+      - app-network
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # ============================================
+  # FRONTEND CONTAINER - Next.js + shadcn/ui
+  # ============================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=http://localhost:8000
+    container_name: frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    ports:
+      - "3000:3000"
+    networks:
+      - app-network
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+# ============================================
+# NETWORK CONFIGURATION
+# ============================================
+networks:
+  app-network:
+    driver: bridge
+    name: app-network
+
+# ============================================
+# VOLUME CONFIGURATION
+# ============================================
+volumes:
+  postgres_data:
+    name: webapp-postgres-data
